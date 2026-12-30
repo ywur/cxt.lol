@@ -23,7 +23,7 @@ let users=[],cur=null,badges=[],has=null;
 const H={apikey:KEY,Authorization:'Bearer '+KEY};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const icon=b=>'<img class="b" alt="" src="'+esc(b.image_url)+'">'+esc(b.name);
-async function get(q){const r=await fetch(URL_+'/rest/v1/'+q,{headers:H,cache:'no-store'});if(!r.ok)throw new Error('Could not load badges. Did you run badges.sql?');return r.json();}
+async function get(q){const r=await fetch(URL_+'/rest/v1/'+q,{headers:H,cache:'no-store'});if(!r.ok)throw new Error('Could not load badges: '+(await r.text()).slice(0,200));return r.json();}
 async function loadBadges(){
   badges=await get('cxt_badges?select=*&order=sort');
   $('blist').replaceChildren(...badges.map(b=>{
@@ -47,7 +47,7 @@ async function showBadges(u){
   }catch(e){$('msg').textContent=e.message;}
 }
 $('badd').onclick=async()=>{
-  const files=[...$('bfile').files],failed=[];if(!files.length)return;
+  const files=[...$('bfile').files],failed=[];if(!files.length){alert('Choose your images first');return;}
   $('badd').disabled=true;
   const taken=new Set(badges.map(b=>b.id));
   for(const file of files){
@@ -64,16 +64,17 @@ $('badd').onclick=async()=>{
         const w=parseFloat(s.getAttribute('width')),h=parseFloat(s.getAttribute('height'));
         if(s.nodeName==='svg'&&!s.hasAttribute('viewBox')&&w&&h){s.setAttribute('viewBox','0 0 '+w+' '+h);body=new Blob([new XMLSerializer().serializeToString(doc)],{type});}
       }
-      const path='badges/'+id+'-'+Date.now()+'.'+ext;
-      const r=await fetch(URL_+'/storage/v1/object/profiles/'+path,{method:'POST',headers:{...H,'Content-Type':type},body});
-      if(!r.ok)throw new Error(await r.text());
-      await rpc('cxt_add_badge',{p_id:id,p_name:name,p_url:URL_+'/storage/v1/object/public/profiles/'+path});
+      if(body.size>200000)throw new Error('File is over 200 KB');
+      // stored inside the database, so the storage bucket is not involved
+      const url=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=()=>no(new Error('Could not read the file'));fr.readAsDataURL(new Blob([body],{type}));});
+      await rpc('cxt_add_badge',{p_id:id,p_name:name,p_url:url});
       taken.add(id);
     }catch(e){failed.push(file.name+': '+e.message);}
   }
   $('bfile').value='';$('badd').disabled=false;
   try{await loadBadges();if(cur)showBadges(cur);}catch(e){failed.push(e.message);}
   $('msg').textContent=failed.length?'Failed: '+failed.join(' | '):'Badges added';
+  alert(failed.length?'Some did not add:\n'+failed.join('\n'):'Added '+files.length+' badges');
 };
 async function rpc(fn,args={}){
   const r=await fetch(URL_+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:TOKEN,...args})});
