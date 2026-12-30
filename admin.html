@@ -7,7 +7,7 @@ input,textarea,button{font:inherit;color:#fff;background:#121216;border:1px soli
 input:not([type=checkbox]),textarea{width:100%}button{cursor:pointer}a{color:#fff}
 #list{max-height:70vh;overflow:auto}#list button{display:block;width:100%;text-align:left;margin-top:.3rem}
 label{display:block;color:#aaa;margin-bottom:.7rem}label>input,label>textarea{display:block;margin-top:.25rem;color:#fff}
-#msg{min-height:1.4em;color:#faa81a}
+#msg{min-height:1.4em;color:#faa81a;overflow-wrap:anywhere}main{min-width:0}
 aside,main{background:#0d0d10;border:1px solid #222229;border-radius:16px;padding:1rem}button:hover{border-color:#666}
 </style></head><body>
 <div class="wrap">
@@ -47,6 +47,9 @@ function edit(u){
 }
 $('form').onsubmit=async e=>{
   e.preventDefault();
+  const btn=e.submitter;if(btn)btn.disabled=true;
+  $('msg').textContent='Saving...';
+  let step='Checking the form';
   try{
     const data={};let pw='';
     for(const i of $('form').querySelectorAll('input,textarea')){
@@ -54,10 +57,13 @@ $('form').onsubmit=async e=>{
       else data[i.name]=i.type==='checkbox'?i.checked:i.type==='number'?Number(i.value):i.name==='widget_order'?JSON.parse(i.value):i.value;
     }
     if(pw&&pw.length<6)throw new Error('Password must be at least 6 characters');
+    step='Saving the profile (save_profile)';
     await rpc('save_profile',{p_id:cur.id,p_data:data});
-    if(pw)await rpc('change_password',{p_id:cur.id,p_password:pw});
+    if(pw){step='Profile saved, but changing the password (change_password)';await rpc('change_password',{p_id:cur.id,p_password:pw});}
+    step='Saved, but reloading the list (admin_list)';
     await load();edit(users.find(u=>u.id===cur.id));$('msg').textContent='Saved';
-  }catch(err){$('msg').textContent=err.message;}
+  }catch(err){console.error(step,err);$('msg').textContent=step+' failed: '+err.message.slice(0,200);}
+  if(btn)btn.disabled=false;
   scrollTo(0,0);
 };
 async function load(){users=await rpc('admin_list');list();}
