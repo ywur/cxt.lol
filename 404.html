@@ -71,7 +71,7 @@ function show404(){
 
 function render(data){
   const stage=document.getElementById('cx-stage');
-  const cfg=mergeCfg(data.widget_order);
+  const cfg=mergeCfg(data.widget_order);cfg.badges=[];
   document.title=`${data.display_name||data.username} — cxt`;
   renderCard(stage,data,cfg);
   if(data.background_url)document.body.classList.add('has-bg');
@@ -79,8 +79,17 @@ function render(data){
   else if(cfg.bg_color)document.body.style.background=cfg.bg_color;
   setupEffects(stage,data,cfg);
   stage.querySelector('.cx-prev-card').classList.add('animate-in');
-  if(data.audio_url)initAudio(data);
+  if(data.audio_url){initAudio(data);trimAudio(+data.audio_start||0,+data.audio_end||0);}
   setupEnterGate(data,cfg);
+}
+
+function trimAudio(s,e){
+  if(!s&&!e)return;
+  const a=document.getElementById('cx-audio');a.loop=false;
+  const back=()=>{a.currentTime=s;};
+  a.addEventListener('loadedmetadata',back);if(a.readyState)back();
+  a.addEventListener('timeupdate',()=>{if(a.currentTime<s-.5||(e&&a.currentTime>=e))back();});
+  a.addEventListener('ended',()=>{back();a.play();});
 }
 
 function setupEnterGate(data,cfg){
@@ -105,7 +114,7 @@ async function load(){
     const data=await r.json();
     if(!Array.isArray(data)||!data.length){show404();return;}
     render(data[0]);
-    fetch(`${SUPA_URL}/rest/v1/rpc/increment_profile_views`,{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({profile_username:username})}).catch(()=>{});
+    fetch(`${SUPA_URL}/rest/v1/rpc/increment_profile_views`,{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify({profile_username:username,p_token:localStorage.getItem('cxt_token')})}).catch(()=>{});
   }catch(e){
     show404();
     document.querySelector('#not-found p').textContent='Error loading profile. '+(e.message||'');
