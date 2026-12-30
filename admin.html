@@ -9,15 +9,72 @@ input:not([type=checkbox]),textarea{width:100%}button{cursor:pointer}a{color:#ff
 label{display:block;color:#aaa;margin-bottom:.7rem}label>input,label>textarea{display:block;margin-top:.25rem;color:#fff}
 #msg{min-height:1.4em;color:#faa81a;overflow-wrap:anywhere}main{min-width:0}
 aside,main{background:#0d0d10;border:1px solid #222229;border-radius:16px;padding:1rem}button:hover{border-color:#666}
+.bg{display:flex;flex-wrap:wrap;gap:.7rem;margin:.5rem 0 1rem}.bg label{display:flex;gap:.3rem;align-items:center;margin:0}img.b{width:20px;height:20px;object-fit:contain}#blist div{display:flex;gap:.5rem;align-items:center;margin-top:.4rem}#blist span{flex:1}
 </style></head><body>
 <div class="wrap">
   <aside><h2>cxt admin</h2><p><a href="dashboard.html">Back to dashboard</a></p><input id="q" placeholder="Search users"><div id="list"></div></aside>
-  <main><div id="msg">Loading...</div><form id="form" hidden></form></main>
+  <main><div id="msg">Loading...</div><form id="form" hidden></form>
+  <h3>Badges</h3><p><input id="bfile" type="file" multiple accept="image/*,.svg"></p><button id="badd">Add badges</button> <small>Each badge is named after its file.</small><div id="blist"></div></main>
 </div>
 <script>
 const URL_='https://mbnvwkrysebzcwicrvqd.supabase.co',KEY='sb_publishable_dFDQqqE1lyrh8dQmZTCDHg_EqavY93o';
 const TOKEN=localStorage.getItem('cxt_token')||null,$=id=>document.getElementById(id);
-let users=[],cur=null;
+let users=[],cur=null,badges=[],has=null;
+const H={apikey:KEY,Authorization:'Bearer '+KEY};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const icon=b=>'<img class="b" alt="" src="'+esc(b.image_url)+'">'+esc(b.name);
+async function get(q){const r=await fetch(URL_+'/rest/v1/'+q,{headers:H,cache:'no-store'});if(!r.ok)throw new Error('Could not load badges. Did you run badges.sql?');return r.json();}
+async function loadBadges(){
+  badges=await get('badges?select=*&order=sort');
+  $('blist').replaceChildren(...badges.map(b=>{
+    const row=document.createElement('div');row.innerHTML='<span>'+icon(b)+'</span><button type="button">Delete</button>';
+    row.lastChild.onclick=async()=>{
+      if(!confirm('Delete badge '+b.name+'? It will be removed from everyone.'))return;
+      try{await rpc('cxt_delete_badge',{p_id:b.id});await loadBadges();if(cur)showBadges(cur);}catch(e){$('msg').textContent=e.message;}
+    };
+    return row;}));
+}
+async function showBadges(u){
+  const box=$('ub');if(!box)return;
+  const kept=has&&has.id===u.id?[...box.querySelectorAll('input:checked')].map(i=>i.value):null;
+  has=null;
+  try{
+    const [p]=await get('profiles?select=icon_badges&id=eq.'+encodeURIComponent(u.id));
+    if(cur!==u)return;
+    const on=kept||(p?.icon_badges||[]).map(b=>b.id);
+    box.innerHTML=badges.map(b=>'<label><input type="checkbox" data-badge value="'+esc(b.id)+'"'+(on.includes(b.id)?' checked':'')+'>'+icon(b)+'</label>').join('');
+    has={id:u.id};
+  }catch(e){$('msg').textContent=e.message;}
+}
+$('badd').onclick=async()=>{
+  const files=[...$('bfile').files],failed=[];if(!files.length)return;
+  $('badd').disabled=true;
+  const taken=new Set(badges.map(b=>b.id));
+  for(const file of files){
+    $('msg').textContent='Adding '+file.name+'...';
+    try{
+      const name=file.name.replace(/\.[^.]*$/,'').replace(/[_-]+/g,' ').trim().slice(0,40)||'badge';
+      const base=name.toLowerCase().replace(/\s+/g,'-').replace(/[^a-z0-9_-]/g,'')||'badge';
+      let id=base;for(let n=2;taken.has(id);n++)id=base+'-'+n;
+      const ext=file.name.split('.').pop().toLowerCase().replace(/[^a-z]/g,'');
+      const type=ext==='svg'?'image/svg+xml':file.type||'image/'+ext;
+      let body=file;
+      if(ext==='svg'){ // add a viewBox so it shrinks instead of being cut off
+        const doc=new DOMParser().parseFromString(await file.text(),type),s=doc.documentElement;
+        const w=parseFloat(s.getAttribute('width')),h=parseFloat(s.getAttribute('height'));
+        if(s.nodeName==='svg'&&!s.hasAttribute('viewBox')&&w&&h){s.setAttribute('viewBox','0 0 '+w+' '+h);body=new Blob([new XMLSerializer().serializeToString(doc)],{type});}
+      }
+      const path='badges/'+id+'-'+Date.now()+'.'+ext;
+      const r=await fetch(URL_+'/storage/v1/object/profiles/'+path,{method:'POST',headers:{...H,'Content-Type':type},body});
+      if(!r.ok)throw new Error(await r.text());
+      await rpc('cxt_add_badge',{p_id:id,p_name:name,p_url:URL_+'/storage/v1/object/public/profiles/'+path});
+      taken.add(id);
+    }catch(e){failed.push(file.name+': '+e.message);}
+  }
+  $('bfile').value='';$('badd').disabled=false;
+  try{await loadBadges();if(cur)showBadges(cur);}catch(e){failed.push(e.message);}
+  $('msg').textContent=failed.length?'Failed: '+failed.join(' | '):'Badges added';
+};
 async function rpc(fn,args={}){
   const r=await fetch(URL_+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:TOKEN,...args})});
   const t=await r.text(),d=t?JSON.parse(t):null;
@@ -31,14 +88,16 @@ function list(){
 function edit(u){
   cur=u;const f=$('form');f.replaceChildren();f.hidden=false;$('msg').textContent='';
   for(const [k,v] of Object.entries(u)){
-    if(k==='id'||k==='created_at')continue;
+    if(k==='id'||k==='created_at'||k==='icon_badges')continue;
     const l=document.createElement('label'),long=k==='bio'||k==='widget_order';
     const i=document.createElement(long?'textarea':'input');i.name=k;l.textContent=k.replace(/_/g,' ')+' ';
     if(typeof v==='boolean'){i.type='checkbox';i.checked=v;}
     else{if(typeof v==='number')i.type='number';i.value=k==='widget_order'?JSON.stringify(v,null,2):v??'';if(long)i.rows=k==='bio'?3:10;}
     l.append(i);f.append(l);
   }
-  f.insertAdjacentHTML('beforeend','<p><a target="_blank" href="'+encodeURIComponent(u.username)+'">View page</a> <button type="button" id="nosong">Remove song</button></p><label>New password (leave empty to keep)<input name="new_password" type="password" autocomplete="new-password"></label><button>Save changes</button> <button type="button" id="del">Delete user</button>');
+  f.insertAdjacentHTML('beforeend','<p><a target="_blank" href="'+encodeURIComponent(u.username)+'">View page</a> <button type="button" id="nosong">Remove song</button></p><div>Badges<br><button type="button" id="ball">Select all</button> <button type="button" id="bnone">Select none</button><div class="bg" id="ub"></div></div><label>New password (leave empty to keep)<input name="new_password" type="password" autocomplete="new-password"></label><button>Save changes</button> <button type="button" id="del">Delete user</button>');
+  const tick=v=>$('ub').querySelectorAll('input').forEach(i=>i.checked=v);
+  $('ball').onclick=()=>tick(true);$('bnone').onclick=()=>tick(false);has=null;showBadges(u);
   $('nosong').onclick=()=>{for(const n of ['audio_url','audio_name','audio_artist'])f.elements[n].value='';for(const n of ['audio_start','audio_end'])f.elements[n].value=0;f.requestSubmit();};
   $('del').onclick=async()=>{
     if(!confirm('Delete '+cur.username+'? This cannot be undone.'))return;
@@ -52,7 +111,7 @@ $('form').onsubmit=async e=>{
   let step='Checking the form';
   try{
     const data={};let pw='';
-    for(const i of $('form').querySelectorAll('input,textarea')){
+    for(const i of $('form').querySelectorAll('input:not([data-badge]),textarea')){
       if(i.name==='new_password')pw=i.value;
       else data[i.name]=i.type==='checkbox'?i.checked:i.type==='number'?Number(i.value):i.name==='widget_order'?JSON.parse(i.value):i.value;
     }
@@ -60,6 +119,7 @@ $('form').onsubmit=async e=>{
     step='Saving the profile (save_profile)';
     await rpc('save_profile',{p_id:cur.id,p_data:data});
     if(pw){step='Profile saved, but changing the password (change_password)';await rpc('change_password',{p_id:cur.id,p_password:pw});}
+    if(has&&has.id===cur.id){step='Profile saved, but saving badges (cxt_set_badges)';await rpc('cxt_set_badges',{p_id:String(cur.id),p_badges:[...$('ub').querySelectorAll('input:checked')].map(i=>i.value)});}
     step='Saved, but reloading the list (admin_list)';
     await load();edit(users.find(u=>u.id===cur.id));$('msg').textContent='Saved';
   }catch(err){console.error(step,err);$('msg').textContent=step+' failed: '+err.message.slice(0,200);}
@@ -68,5 +128,5 @@ $('form').onsubmit=async e=>{
 };
 async function load(){users=await rpc('admin_list');list();}
 $('q').oninput=list;
-load().then(()=>$('msg').textContent='Pick a user').catch(e=>$('msg').textContent=e.message+'. Log in as an admin on the dashboard.');
+load().then(loadBadges).then(()=>$('msg').textContent='Pick a user').catch(e=>$('msg').textContent=e.message+'. Log in as an admin on the dashboard.');
 </script></body></html>
