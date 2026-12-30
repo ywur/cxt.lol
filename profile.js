@@ -54,16 +54,6 @@ const CX_STYLE = CX_FONTS + `
   .cx-widget{animation:cxWidgetIn .5s cubic-bezier(.23,1,.32,1) both;animation-delay:calc(.1s * var(--i,0));}
   @keyframes cxWidgetIn{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:translateY(0);}}
 
-  .cx-buttons{display:flex;flex-direction:column;gap:.6rem;}
-  .cx-btn{display:flex;align-items:center;gap:.65rem;padding:.9rem 1.1rem;border-radius:15px;background:var(--cx-accent,#fff);font-weight:700;font-size:.9rem;text-decoration:none;transition:transform .15s,opacity .2s,box-shadow .2s;border:none;cursor:pointer;font-family:inherit;}
-  .cx-btn:hover{transform:translateY(-1px);opacity:.92;box-shadow:0 10px 30px rgba(0,0,0,.35);}
-  .cx-btn:active{transform:translateY(0) scale(.99);}
-  .cx-btn .cx-emoji{font-size:1.15rem;line-height:1;}
-  .cx-btn .cx-arr{margin-left:auto;opacity:.45;flex-shrink:0;}
-  .cx-btn.outline{background:transparent;color:var(--cx-accent,#fff);border:1.5px solid var(--cx-accent,#fff);}
-  .cx-btn.outline:hover{background:var(--cx-accent,#fff);color:var(--cx-accent-contrast,#000);}
-  .cx-btn.soft{background:rgba(255,255,255,.07);color:#fff;border:1px solid rgba(255,255,255,.12);}
-  .cx-btn.soft:hover{background:rgba(255,255,255,.12);}
 
   .cx-socials{display:flex;justify-content:center;flex-wrap:wrap;gap:.55rem;}
   .cx-socials-wrap{background:transparent;border:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;}
@@ -243,13 +233,13 @@ function parseCfg(widgetOrder) {
     if (j && typeof j === 'object' && !Array.isArray(j)) return j;
     if (Array.isArray(j)) return { v: 2, order: j };
   } catch (e) {}
-  return { v: 3, order: ['discord', 'socials', 'links', 'music'] };
+  return { v: 3, order: ['discord', 'socials', 'music'] };
 }
 
 function mergeCfg(widgetOrder) {
   const c = parseCfg(widgetOrder);
-  const order = Array.isArray(c.order) && c.order.length ? c.order : ['discord', 'socials', 'links', 'music'];
-  const known = ['discord', 'socials', 'links', 'music', 'countdown', 'text', 'youtube'];
+  const order = Array.isArray(c.order) && c.order.length ? c.order : ['discord', 'socials', 'music'];
+  const known = ['discord', 'socials', 'music', 'countdown', 'text', 'youtube'];
   const cleanOrder = order.filter(w => known.includes(w));
   order.forEach(w => { if (!cleanOrder.includes(w) && known.includes(w)) cleanOrder.push(w); });
   if (!cleanOrder.length) cleanOrder.push('socials');
@@ -267,7 +257,6 @@ function mergeCfg(widgetOrder) {
     location: c.location || '',
     age: c.age || '',
     pronouns: c.pronouns || '',
-    links: Array.isArray(c.links) ? c.links.filter(l => l && (l.label || l.url)).map(l => ({ label: l.label || '', url: l.url || '', emoji: l.emoji || '' })) : [],
     badges: Array.isArray(c.badges) ? c.badges.filter(b => b && b.text).map(b => ({ text: b.text, color: b.color || '#ffffff' })) : [],
     font: c.font || 'inter',
     custom_css: c.custom_css || '',
@@ -275,7 +264,6 @@ function mergeCfg(widgetOrder) {
     bg_color: c.bg_color || '',
     card_style: c.card_style || 'glass',
     name_color: c.name_color || '',
-    btn_style: c.btn_style || 'solid',
     card_radius: radius > 0 ? radius : 26,
     bg_effect: c.bg_effect || '',
     show_stats: c.show_stats !== false,
@@ -297,7 +285,6 @@ function cfgToDB(cfg) {
     location: cfg.location || '',
     age: cfg.age || '',
     pronouns: cfg.pronouns || '',
-    links: cfg.links || [],
     badges: cfg.badges || [],
     font: cfg.font || 'inter',
     custom_css: cfg.custom_css || '',
@@ -305,7 +292,6 @@ function cfgToDB(cfg) {
     bg_color: cfg.bg_color || '',
     card_style: cfg.card_style || 'glass',
     name_color: cfg.name_color || '',
-    btn_style: cfg.btn_style || 'solid',
     card_radius: cfg.card_radius || 26,
     bg_effect: cfg.bg_effect || '',
     show_stats: cfg.show_stats !== false,
@@ -337,12 +323,6 @@ function buildSocialsWidget(data, cfg) {
   CX_EXTRA_SOCIALS.forEach(s => { if (cfg.socials && cfg.socials[s.key]) all.push({ ...s, value: cfg.socials[s.key] }); });
   if (!all.length) return '';
   return `<div class="cx-panel cx-socials-wrap"><div class="cx-socials">${all.map(s => '<a class="cx-soc" href="' + cxEsc(s.url(s.value)) + '" target="_blank" rel="noopener" title="' + cxEsc(s.label) + '">' + s.icon + '</a>').join('')}</div></div>`;
-}
-
-function buildLinksWidget(cfg) {
-  if (!cfg.links.length) return '';
-  const style = cfg.btn_style && cfg.btn_style !== 'solid' ? ' ' + cfg.btn_style : '';
-  return `<div class="cx-panel"><div class="cx-buttons">${cfg.links.map(l => '<a class="cx-btn' + style + '" href="' + cxEsc(l.url) + '" target="_blank" rel="noopener">' + (l.emoji ? '<span class="cx-emoji">' + cxEsc(l.emoji) + '</span>' : '') + '<span>' + cxEsc(l.label || l.url) + '</span><svg class="cx-arr" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></a>').join('')}</div></div>`;
 }
 
 function buildCountdownWidget(cfg) {
@@ -437,8 +417,8 @@ function renderCard(host, data, cfg) {
   const ordered = [];
   const hasSocials = CX_CORE_SOCIALS.some(s => data[s.key]) || Object.values(cfg.socials || {}).some(v => v);
   cfg.order.forEach(k => { if (k !== 'socials' && !ordered.includes(k)) ordered.push(k); });
-  ['discord', 'links', 'music', 'countdown', 'text', 'youtube'].forEach(k => {
-    const has = (k === 'discord' && data.discord) || (k === 'links' && cfg.links.length) || (k === 'music' && data.audio_url) || (k === 'countdown' && cfg.countdown && cfg.countdown.target) || (k === 'text' && cfg.text_widget && (cfg.text_widget.title || cfg.text_widget.body)) || (k === 'youtube' && !!youtubeId(cfg.youtube));
+  ['discord', 'music', 'countdown', 'text', 'youtube'].forEach(k => {
+    const has = (k === 'discord' && data.discord) || (k === 'music' && data.audio_url) || (k === 'countdown' && cfg.countdown && cfg.countdown.target) || (k === 'text' && cfg.text_widget && (cfg.text_widget.title || cfg.text_widget.body)) || (k === 'youtube' && !!youtubeId(cfg.youtube));
     if (has && !ordered.includes(k)) ordered.push(k);
   });
   if (cfg.order.includes('socials') && hasSocials) ordered.push('socials');
@@ -446,7 +426,6 @@ function renderCard(host, data, cfg) {
     let w = '';
     if (k === 'discord' && data.discord) w = buildDiscordWidget(data);
     else if (k === 'socials') w = buildSocialsWidget(data, cfg);
-    else if (k === 'links') w = buildLinksWidget(cfg);
     else if (k === 'music' && data.audio_url) w = buildMusicWidget(data, !!host._cxPreview);
     else if (k === 'countdown') w = buildCountdownWidget(cfg);
     else if (k === 'text') w = buildTextWidget(cfg);
@@ -493,8 +472,6 @@ function renderCard(host, data, cfg) {
   host._cxFont = fontFamily;
   host._cxAccent = accent;
   host._cxCardTextColor = cardTextColor;
-  const btns = host.querySelectorAll('.cx-btn');
-  if ((cfg.btn_style || 'solid') === 'solid') btns.forEach(b => b.style.color = cardTextColor);
   const plays = host.querySelectorAll('.cx-play');
   plays.forEach(p => p.style.color = cardTextColor);
 }
