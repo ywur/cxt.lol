@@ -17,7 +17,7 @@
   .nav-links{display:flex;align-items:center;gap:1.5rem;}
   .nav-links a{color:var(--muted);text-decoration:none;font-size:0.82rem;font-weight:500;letter-spacing:0.02em;transition:color 0.2s;}
   .nav-links a:hover{color:var(--fg);}
-  .nav-btn{background:var(--fg);color:#000;padding:0.45rem 1.1rem;border-radius:8px;font-size:0.82rem;font-weight:600;text-decoration:none;transition:opacity 0.2s;}
+  .nav-btn{background:var(--fg);color:#000000;padding:0.45rem 1.1rem;border-radius:8px;font-size:0.82rem;font-weight:600;text-decoration:none;transition:opacity 0.2s;}
   .nav-btn:hover{opacity:0.85;}
 
   .hero{position:relative;z-index:1;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6rem 1.5rem 4rem;}
@@ -191,20 +191,20 @@ if(location.protocol==='file:'){
 
 async function loadStats(){
   try{
-    const r=await fetch(`${SUPA_URL}/rest/v1/profiles?select=username,avatar_url,created_at&order=created_at.desc&limit=50`,{headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Accept':'application/json'}});
+    const r=await fetch(`${SUPA_URL}/rest/v1/profiles?select=username,avatar_url,created_at&order=created_at.desc&limit=50`,{headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Accept':'application/json','Prefer':'count=exact'}});
     if(!r.ok)throw new Error('Fetch failed');
     const d=await r.json();
     if(Array.isArray(d)){
       const countEl=document.getElementById('s-users');
       const strip=document.getElementById('recent-profiles');
-      countEl.textContent=d.length;
+      countEl.textContent=r.headers.get('content-range')?.split('/')[1]||d.length;
       strip.innerHTML='';
       if(d.length===0){strip.innerHTML='<div class="profile-pill">be the first</div>';return;}
       d.forEach(p=>{
         const el=document.createElement('div');
         el.className='profile-pill';
-        const av=p.avatar_url?`<img src="${p.avatar_url}" alt="">`:``;
-        el.innerHTML=av+esc(p.username);
+        if(p.avatar_url){const img=document.createElement('img');img.src=p.avatar_url;img.alt='';el.appendChild(img);}
+        el.append(p.username);
         el.style.cursor='pointer';
         el.addEventListener('click',()=>{const b=location.pathname.replace(/\/?[^/]*$/,'')+'/';window.open(b+p.username,'_blank');});
         strip.appendChild(el);
