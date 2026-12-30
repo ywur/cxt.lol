@@ -288,7 +288,6 @@
       <button class="side-btn active" onclick="nav('overview',this)">Overview</button>
       <div class="side-label">profile</div>
       <button class="side-btn" onclick="nav('profile',this)">Profile</button>
-      <button class="side-btn" onclick="nav('buttons',this)">Buttons</button>
       <button class="side-btn" onclick="nav('socials',this)">Socials</button>
       <button class="side-btn" onclick="nav('widgets',this)">Widgets</button>
       <button class="side-btn" onclick="nav('music',this)">Music</button>
@@ -304,7 +303,6 @@
         <div class="stats-grid">
           <div class="stat-cell"><div class="stat-num" id="ov-views">—</div><div class="stat-lbl">profile views</div></div>
           <div class="stat-cell"><div class="stat-num" id="ov-links">0</div><div class="stat-lbl">social links</div></div>
-          <div class="stat-cell"><div class="stat-num" id="ov-buttons">0</div><div class="stat-lbl">buttons</div></div>
           <div class="stat-cell"><div class="stat-num" id="ov-music">—</div><div class="stat-lbl">track</div></div>
         </div>
         <div class="panel" style="margin-top:1rem;">
@@ -412,24 +410,6 @@
         </div>
       </div>
 
-      <div class="section" id="sec-buttons">
-        <div class="section-title">Buttons</div>
-        <div class="section-sub">Big action buttons on your profile — link to anything.</div>
-        <div class="panel">
-          <div class="field-row">
-            <div class="field-label">Button style</div>
-            <select class="field-input" data-bind="c.btn_style">
-              <option value="solid">Solid</option>
-              <option value="outline">Outline</option>
-              <option value="soft">Soft</option>
-            </select>
-          </div>
-          <div class="field-label">Your buttons</div>
-          <div id="links-list"></div>
-          <button class="add-btn" onclick="addLink()">+ Add button</button>
-        </div>
-      </div>
-
       <div class="section" id="sec-socials">
         <div class="section-title">Socials</div>
         <div class="section-sub">Links shown as icons on your profile.</div>
@@ -492,7 +472,6 @@
             <div class="field-row"><div class="field-label">End (0 = full song)</div><input class="field-input" id="a-end" type="number" min="0" step="0.1" onchange="setTrim('audio_end',this.value)"><button class="add-btn" onclick="setTrim('audio_end',$a().currentTime)">End at current spot</button></div>
           </div>
           <button class="add-btn" onclick="removeSong()">Remove song</button>
-          <button class="add-btn" onclick="if(confirm('Remove all links?')){cfg.links=[];renderLinks();fieldChange()}">Remove all links</button>
           <div class="row-2">
             <div class="field-row"><div class="field-label">Track name</div><input class="field-input" data-bind="d.audio_name" placeholder="Song name"></div>
             <div class="field-row"><div class="field-label">Artist</div><input class="field-input" data-bind="d.audio_artist" placeholder="Artist name"></div>
@@ -560,7 +539,7 @@
         </div>
         <div class="panel">
           <div class="field-label">Transparency</div>
-          <div class="hint" style="margin-bottom:.7rem;">Lower opacity = more transparent. Widget background covers every block you add — buttons, socials, discord, music, countdown, text, YouTube.</div>
+          <div class="hint" style="margin-bottom:.7rem;">Lower opacity = more transparent. Widget background covers every block you add — socials, discord, music, countdown, text, YouTube.</div>
           <div class="field-row">
             <div class="field-label">Widget background</div>
             <div style="display:flex;align-items:center;">
@@ -608,7 +587,7 @@
             <div class="color-swatch" style="background:#00e5ff" data-color="#00e5ff" onclick="selectColor(this)"></div>
             <input type="color" id="a-custom-color" value="#ffffff" title="Custom" oninput="customColor(this)">
           </div>
-          <div class="hint" style="margin-top:.4rem;">Used for buttons, icons and highlights.</div>
+          <div class="hint" style="margin-top:.4rem;">Used for icons and highlights.</div>
         </div>
         <div class="panel">
           <div class="field-label">Name color</div>
@@ -728,7 +707,7 @@ const storageUrl=path=>STORAGE_PUBLIC+path;
 let USER=null, PROFILE=null;
 let discordStatus='offline', accentColor='#ffffff';
 let draft={};
-let cfg={order:['discord','socials','links','music'],links:[],badges:[],socials:{},title:'',location:'',age:'',font:'inter',custom_css:'',cursor:'none',bg_color:'',card_style:'glass'};
+let cfg={order:['discord','socials','music'],badges:[],socials:{},title:'',location:'',age:'',font:'inter',custom_css:'',cursor:'none',bg_color:'',card_style:'glass'};
 let saveTimer=null, previewTimer=null;
 
 if(location.protocol==='file:')alert('Network error: Cannot fetch from file:// protocol. Please deploy to GitHub Pages or run a local server.');
@@ -803,7 +782,6 @@ function startSession(profile){
   accentColor=profile.accent||'#ffffff';
   populateFields();
   updatePreview();
-  renderLinks();
   renderBadges();
   renderDecoGrid();
   renderWidgetOrder();
@@ -844,7 +822,6 @@ function populateFields(){
   let sc=0;core.forEach(k=>{if(draft[k])sc++;});
   Object.values(cfg.socials||{}).forEach(v=>{if(v)sc++;});
   document.getElementById('ov-links').textContent=sc;
-  document.getElementById('ov-buttons').textContent=cfg.links.length;
   document.getElementById('ov-music').textContent=draft.audio_url?'✓':'—';
   document.getElementById('ov-font-badge').textContent='font · '+(CX_FONTS_LIST[cfg.font]||CX_FONTS_LIST.inter).label;
 }
@@ -1000,32 +977,6 @@ function pickDeco(v){
   renderDecoGrid();fieldChange();
 }
 
-/* ── BUTTONS ──────────────────────────── */
-function renderLinks(){
-  const list=document.getElementById('links-list');if(!list)return;
-  list.innerHTML='';
-  cfg.links.forEach((l,i)=>{
-    const row=document.createElement('div');row.className='link-row';
-    row.innerHTML=`
-      <input class="field-input emoji-in" value="${cxAttr(l.emoji)}" placeholder="😀" maxlength="4" oninput="setLink(${i},'emoji',this.value);fieldChange()">
-      <input class="field-input" value="${cxAttr(l.label)}" placeholder="Label (e.g. Discord server)" maxlength="40" oninput="setLink(${i},'label',this.value);fieldChange()">
-      <input class="field-input" value="${cxAttr(l.url)}" placeholder="https://..." oninput="setLink(${i},'url',this.value);fieldChange()">
-      <button class="icon-btn" onclick="moveLink(${i},-1)" ${i===0?'disabled':''}>↑</button>
-      <button class="icon-btn" onclick="moveLink(${i},1)" ${i===cfg.links.length-1?'disabled':''}>↓</button>
-      <button class="icon-btn danger" onclick="removeLink(${i})">✕</button>`;
-    list.appendChild(row);
-  });
-  if(!cfg.links.length){list.innerHTML='<div class="hint" style="padding:.4rem 0 .8rem;">No buttons yet — add some to make your profile pop.</div>';}
-}
-function setLink(i,k,v){if(cfg.links[i])cfg.links[i][k]=v;}
-function addLink(){cfg.links.push({emoji:'',label:'',url:''});renderLinks();fieldChange();}
-function removeLink(i){cfg.links.splice(i,1);renderLinks();fieldChange();}
-function moveLink(i,dir){
-  const n=i+dir;if(n<0||n>=cfg.links.length)return;
-  [cfg.links[i],cfg.links[n]]=[cfg.links[n],cfg.links[i]];
-  renderLinks();fieldChange();
-}
-
 /* ── BADGES ───────────────────────────── */
 function renderBadges(){
   const list=document.getElementById('badges-list');if(!list)return;
@@ -1052,8 +1003,8 @@ function moveBadge(i,dir){
 }
 
 /* ── WIDGET ORDER ─────────────────────── */
-const WIDGET_LABELS={discord:'Discord card',socials:'Social icons',links:'Buttons',music:'Music player',countdown:'Countdown',text:'Text block',youtube:'YouTube'};
-const KNOWN_WIDGETS=['discord','socials','links','music','countdown','text','youtube'];
+const WIDGET_LABELS={discord:'Discord card',socials:'Social icons',music:'Music player',countdown:'Countdown',text:'Text block',youtube:'YouTube'};
+const KNOWN_WIDGETS=['discord','socials','music','countdown','text','youtube'];
 function renderWidgetOrder(){
   const list=document.getElementById('widget-order-list');if(!list)return;
   list.innerHTML='';
