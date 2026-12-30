@@ -380,7 +380,7 @@ function buildBadges(data, cfg) {
   const badges = [];
   if (data.rank) badges.push({ text: data.rank, color: '#ffffff', staff: true });
   cfg.badges.forEach(b => badges.push(b));
-  const icons = (data.icon_badges || []).map(b => '<img src="' + cxAttr(b.image_url) + '" alt="' + cxAttr(b.name) + '" title="' + cxAttr(b.name) + '" style="width:20px;height:20px;object-fit:contain;">').join('');
+  const icons = (data.icon_badges || []).map(b => '<img src="' + cxAttr(b.image_url) + '" alt="" style="width:20px;height:20px;object-fit:contain;">').join('');
   if (!badges.length && !icons) return '';
   return `<div class="cx-name-row" style="gap:.35rem;">${badges.map(b => b.staff ? '<span class="cx-badge staff">★ ' + cxEsc(b.text) + '</span>' : '<span class="cx-badge" style="background:' + cxEsc(b.color) + ';color:' + (cxLum(b.color) > .5 ? '#000' : '#fff') + ';">' + cxEsc(b.text) + '</span>').join('')}${icons}</div>`;
 }
