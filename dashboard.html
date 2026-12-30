@@ -228,6 +228,11 @@
     .auth-logo, .section-title, .section-sub, .field-label, .stat-lbl, .nav-slug span, .side-label, .w-name {color:#fff;}
     .auth-tab.active, .side-btn.active {color:#fff !important;}
   </style>
+<style>
+.panel,.feat-cell{border-radius:16px;background:linear-gradient(160deg,rgba(255,255,255,.055),rgba(255,255,255,.015));transition:border-color .2s,transform .2s}
+.panel:hover{border-color:rgba(255,255,255,.18)}.feat-cell:hover{transform:translateY(-3px)}.feat-grid{gap:12px;border:0}.feat-cell{border:1px solid var(--border)!important}
+.section-title{font-size:1.6rem;letter-spacing:-.03em}button{transition:transform .15s,opacity .2s}button:active{transform:scale(.97)}
+</style>
 </head>
 <body>
 <div id="toast"></div>
@@ -283,7 +288,6 @@
       <button class="side-btn" onclick="nav('profile',this)">Profile</button>
       <button class="side-btn" onclick="nav('buttons',this)">Buttons</button>
       <button class="side-btn" onclick="nav('socials',this)">Socials</button>
-      <button class="side-btn" onclick="nav('badges',this)">Badges</button>
       <button class="side-btn" onclick="nav('widgets',this)">Widgets</button>
       <button class="side-btn" onclick="nav('music',this)">Music</button>
       <button class="side-btn" onclick="nav('appearance',this)">Appearance</button>
@@ -471,16 +475,6 @@
         </div>
       </div>
 
-      <div class="section" id="sec-badges">
-        <div class="section-title">Badges</div>
-        <div class="section-sub">Colorful badges shown next to your name.</div>
-        <div class="panel">
-          <div class="field-label">Custom badges</div>
-          <div id="badges-list"></div>
-          <button class="add-btn" onclick="addBadge()">+ Add badge</button>
-        </div>
-      </div>
-
       <div class="section" id="sec-music">
         <div class="section-title">Music</div>
         <div class="section-sub">Your track plays on your profile page.</div>
@@ -491,6 +485,13 @@
             <input class="field-input" data-bind="d.audio_url" type="text" placeholder="or paste audio URL (mp3/ogg)" style="font-size:.75rem;">
             <div class="upload-status" id="m-url-status"></div>
           </div>
+          <audio id="song-pv" controls style="width:100%;margin:.6rem 0"></audio>
+          <div class="row-2">
+            <div class="field-row"><div class="field-label">Start (seconds)</div><input class="field-input" id="a-start" type="number" min="0" step="0.1" onchange="setTrim('audio_start',this.value)"><button class="add-btn" onclick="setTrim('audio_start',$a().currentTime)">Start at current spot</button></div>
+            <div class="field-row"><div class="field-label">End (0 = full song)</div><input class="field-input" id="a-end" type="number" min="0" step="0.1" onchange="setTrim('audio_end',this.value)"><button class="add-btn" onclick="setTrim('audio_end',$a().currentTime)">End at current spot</button></div>
+          </div>
+          <button class="add-btn" onclick="removeSong()">Remove song</button>
+          <button class="add-btn" onclick="if(confirm('Remove all links?')){cfg.links=[];renderLinks();fieldChange()}">Remove all links</button>
           <div class="row-2">
             <div class="field-row"><div class="field-label">Track name</div><input class="field-input" data-bind="d.audio_name" placeholder="Song name"></div>
             <div class="field-row"><div class="field-label">Artist</div><input class="field-input" data-bind="d.audio_artist" placeholder="Artist name"></div>
@@ -768,61 +769,26 @@ function switchTab(m){
   document.getElementById('auth-submit').textContent=m==='login'?'Login →':'Create account →';
   document.getElementById('auth-msg').textContent='';
 }
+const rpc=(fn,a)=>supaFetch('/rest/v1/rpc/'+fn,{method:'POST',body:JSON.stringify(a)});
+const tok=()=>localStorage.getItem('cxt_token');
+async function openSession(){
+  const r=await rpc('cxt_me',{p_token:tok()});
+  if(!r.ok||!r.data){localStorage.removeItem('cxt_token');return false;}
+  USER={id:r.data.id};startSession(r.data);syncSong();return true;
+}
 document.getElementById('auth-submit').addEventListener('click',async()=>{
-  const pass=document.getElementById('auth-pass').value;
-  const uname=document.getElementById('auth-username').value.trim().toLowerCase().replace(/[^a-z0-9_]/g,'');
-  const msg=document.getElementById('auth-msg');const btn=document.getElementById('auth-submit');
-  if(!pass){msg.className='auth-msg err';msg.textContent='Enter a password.';return;}
-  if(pass.length<6){msg.className='auth-msg err';msg.textContent='Password must be at least 6 characters.';return;}
-  msg.className='auth-msg';msg.textContent='Please wait...';btn.disabled=true;
-  try{
-    if(authMode==='signup'){
-      if(!uname){msg.className='auth-msg err';msg.textContent='Enter a username.';btn.disabled=false;return;}
-      if(uname.length>24){msg.className='auth-msg err';msg.textContent='Username must be 24 characters or less.';btn.disabled=false;return;}
-      const chk=await supaFetch(`/rest/v1/profiles?username=eq.${encodeURIComponent(uname)}&select=username`);
-      if(chk.data?.length){msg.className='auth-msg err';msg.textContent='Username taken.';btn.disabled=false;return;}
-      const pwHash=await hashPass(pass);
-      const d=defaultDraft();
-      const ins=await supaFetch('/rest/v1/profiles',{method:'POST',body:JSON.stringify({username:uname,password_hash:pwHash,display_name:uname,bio:'',avatar_url:'',banner_url:'',background_url:'',audio_url:'',audio_name:'',audio_artist:'',discord:'',twitter:'',instagram:'',youtube:'',github:'',twitch:'',tiktok:'',discord_status:'offline',rain:true,accent:'#ffffff',text_effect:'',decoration:'',particles:false,glow:false,grain:false,border_glow:false,views:0,widget_order:cfgToDB(cfg)})});
-      if(!ins.ok){msg.className='auth-msg err';msg.textContent='Error: '+(ins.data?.message||ins.data?.details||'Could not create profile.');btn.disabled=false;return;}
-      PROFILE=ins.data?.[0]||{};
-      if(!PROFILE.id){msg.className='auth-msg err';msg.textContent='Profile created but no ID returned.';btn.disabled=false;return;}
-      USER={id:PROFILE.id};localStorage.setItem('cxt_session',USER.id);btn.disabled=false;
-      startSession(PROFILE);
-    } else {
-      if(!uname){msg.className='auth-msg err';msg.textContent='Enter your username.';btn.disabled=false;return;}
-      const lookup=await supaFetch(`/rest/v1/profiles?username=eq.${encodeURIComponent(uname)}&select=id,password_hash`);
-      if(!lookup.data?.length){msg.className='auth-msg err';msg.textContent='User not found.';btn.disabled=false;return;}
-      const row=lookup.data[0];
-      const pwHash=await hashPass(pass);
-      if(pwHash!==row.password_hash){msg.className='auth-msg err';msg.textContent='Wrong password.';btn.disabled=false;return;}
-      USER={id:row.id};localStorage.setItem('cxt_session',USER.id);
-      const r=await supaFetch(`/rest/v1/profiles?id=eq.${USER.id}&select=*`);
-      if(r.data?.length){btn.disabled=false;startSession(r.data[0]);}else{msg.className='auth-msg err';msg.textContent='Profile not found.';btn.disabled=false;return;}
-    }
-  }catch(e){msg.className='auth-msg err';msg.textContent=e.message||'An error occurred.';btn.disabled=false;}
+  const p_password=document.getElementById('auth-pass').value;
+  const p_username=document.getElementById('auth-username').value.trim().toLowerCase();
+  const msg=document.getElementById('auth-msg'),btn=document.getElementById('auth-submit');
+  btn.disabled=true;msg.className='auth-msg';msg.textContent='Please wait...';
+  const args={p_username,p_password};
+  if(authMode==='signup')args.p_data={...defaultDraft(),display_name:p_username,discord_status:'offline',accent:'#ffffff',widget_order:cfgToDB(cfg)};
+  const r=await rpc(authMode==='signup'?'cxt_signup':'cxt_login',args);
+  btn.disabled=false;
+  if(!r.ok){msg.className='auth-msg err';msg.textContent=r.data?.message||'Something went wrong';return;}
+  localStorage.setItem('cxt_token',r.data);await openSession();
 });
 document.getElementById('auth-pass').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('auth-submit').click();});
-document.getElementById('modal-password').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('claim-modal-btn').click();});
-
-document.getElementById('claim-modal-btn').addEventListener('click',async()=>{
-  const uname=document.getElementById('modal-username').value.trim().toLowerCase().replace(/[^a-z0-9_]/g,'');
-  const msg=document.getElementById('claim-modal-msg');const btn=document.getElementById('claim-modal-btn');
-  if(!uname){msg.className='claim-modal-msg err';msg.textContent='Enter a username.';return;}
-  if(uname.length>24){msg.className='claim-modal-msg err';msg.textContent='Maximum 24 characters.';return;}
-  msg.className='claim-modal-msg';msg.textContent='Checking...';btn.disabled=true;
-  const chk=await supaFetch(`/rest/v1/profiles?username=eq.${encodeURIComponent(uname)}&select=username`);
-  if(chk.data?.length){msg.className='claim-modal-msg err';msg.textContent='Username taken, try another.';btn.disabled=false;return;}
-  const pw=document.getElementById('modal-password').value;
-  if(!pw||pw.length<6){msg.className='claim-modal-msg err';msg.textContent='Password must be at least 6 characters.';btn.disabled=false;return;}
-  const pwHash=await hashPass(pw);
-  const ins=await supaFetch('/rest/v1/profiles',{method:'POST',body:JSON.stringify({id:USER?.id||genId(),username:uname,password_hash:pwHash,display_name:uname,bio:'',avatar_url:'',banner_url:'',background_url:'',audio_url:'',audio_name:'',audio_artist:'',discord:'',twitter:'',instagram:'',youtube:'',github:'',twitch:'',tiktok:'',discord_status:'offline',rain:true,accent:'#ffffff',text_effect:'',decoration:'',particles:false,glow:false,grain:false,border_glow:false,views:0,widget_order:cfgToDB(cfg)})});
-  if(!ins.ok){msg.className='claim-modal-msg err';msg.textContent='Error claiming. Try again.';btn.disabled=false;return;}
-  PROFILE=ins.data?.[0]||{id:uid(),username:uname};
-  USER={id:PROFILE.id};localStorage.setItem('cxt_session',USER.id);
-  document.getElementById('claim-modal').classList.remove('open');btn.disabled=false;
-  startSession(PROFILE);
-});
 
 /* ── SESSION ──────────────────────────── */
 function startSession(profile){
@@ -844,7 +810,7 @@ function startSession(profile){
   document.getElementById('preview-link').href=basePath+profile.username;
   document.getElementById('preview-link').href=(basePath+profile.username).replace(/\/$/,'');
   initOverview();
-  if(['1','2'].includes(profile.username)){
+  if(profile.is_admin){
     document.getElementById('staff-section').style.display='';
     if(profile.rank==='staff'){document.getElementById('staff-claim-btn').style.display='none';document.getElementById('staff-remove-btn').style.display='';}
   }
@@ -952,9 +918,10 @@ async function doSave(){
     twitter:draft.twitter,instagram:draft.instagram,youtube:draft.youtube,github:draft.github,twitch:draft.twitch,tiktok:draft.tiktok,
     audio_url:draft.audio_url,audio_name:draft.audio_name,audio_artist:draft.audio_artist,
     rain:draft.rain,particles:draft.particles,glow:draft.glow,grain:draft.grain,border_glow:draft.border_glow,
-    accent:accentColor,widget_order:cfgToDB(cfg)
+    accent:accentColor,widget_order:cfgToDB({...cfg,badges:[]}),
+    audio_start:draft.audio_start||0,audio_end:draft.audio_end||0
   };
-  const r=await supaFetch(`/rest/v1/profiles?id=eq.${id}`,{method:'PATCH',body:JSON.stringify(body)});
+  const r=await rpc('save_profile',{p_token:tok(),p_id:id,p_data:body});
   if(r.ok){setSaveStatus('saved','saved');PROFILE={...PROFILE,...body};}
   else{setSaveStatus('err','save failed');toast('Save failed — check connection','err');}
 }
@@ -962,7 +929,7 @@ async function doSave(){
 /* ── UPLOADS ──────────────────────────── */
 async function uploadFile(file,prefix){
   const ext=file.name.split('.').pop()||'bin';
-  const path=uid()+'/'+prefix+'.'+ext;
+  const path=uid()+'/'+prefix+'-'+Date.now()+'.'+ext;
   const r=await fetch(STORAGE_UPLOAD+path,{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':file.type,'x-upsert':'true'},body:file});
   if(!r.ok){const t=await r.text();throw new Error('Upload failed: '+t);}
   return storageUrl(path);
@@ -984,7 +951,7 @@ async function uploadMusic(input){
   try{
     st.className='upload-status';st.textContent='uploading…';
     const url=await uploadFile(input.files[0],'audio');
-    setByPath('d.audio_url',url);
+    setByPath('d.audio_url',url);draft.audio_start=0;draft.audio_end=0;syncSong();
     st.className='upload-status ok';st.textContent='uploaded';
     updatePreview();doSave();
   }catch(e){st.className='upload-status err';st.textContent='error';toast('Upload failed','err');}
@@ -1190,44 +1157,45 @@ function setTransparency(v){
 }
 function copyLink(){
   const base=location.pathname.replace(/\/?[^/]*$/,'');
-  const url=(location.origin||'')+base+PROFILE.username;
+  const url=(location.origin||'')+base+'/'+PROFILE.username;
   if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>toast('Link copied','ok')).catch(()=>{});
   else toast(url,'');
 }
-function logout(){localStorage.removeItem('cxt_session');location.href='index.html';}
-async function deleteAccount(){
-  await supaFetch(`/rest/v1/profiles?id=eq.${uid()}`,{method:'DELETE'});
-  logout();
+async function logout(){await rpc('cxt_logout',{p_token:tok()});localStorage.removeItem('cxt_token');location.href='index.html';}
+async function deleteAccount(){const r=await rpc('delete_profile',{p_token:tok(),p_id:uid()});if(r.ok)logout();else toast('Delete failed','err');}
+async function setRank(rank){
+  const r=await rpc('save_profile',{p_token:tok(),p_id:uid(),p_data:{rank}});
+  if(!r.ok)return toast('Not allowed','err');
+  draft.rank=rank;document.getElementById('staff-claim-btn').style.display=rank?'none':'';document.getElementById('staff-remove-btn').style.display=rank?'':'none';updatePreview();
 }
-async function claimStaff(){
-  const r=await supaFetch(`/rest/v1/profiles?id=eq.${uid()}`,{method:'PATCH',body:JSON.stringify({rank:'staff'})}).catch(()=>({ok:false}));
-  if(r.ok){draft.rank='staff';document.getElementById('staff-claim-btn').style.display='none';document.getElementById('staff-remove-btn').style.display='';updatePreview();toast('Staff badge claimed','ok');}
-  else toast('Staff badge unavailable','err');
+const claimStaff=()=>setRank('staff'),removeStaff=()=>setRank('');
+const $a=()=>document.getElementById('song-pv');
+function syncSong(){
+  if($a().getAttribute('src')!==(draft.audio_url||null)){if(draft.audio_url)$a().src=draft.audio_url;else{$a().removeAttribute('src');$a().load();}}
+  document.getElementById('a-start').value=draft.audio_start||0;document.getElementById('a-end').value=draft.audio_end||0;
 }
-async function removeStaff(){
-  await supaFetch(`/rest/v1/profiles?id=eq.${uid()}`,{method:'PATCH',body:JSON.stringify({rank:''})}).catch(()=>{});
-  draft.rank='';document.getElementById('staff-claim-btn').style.display='';document.getElementById('staff-remove-btn').style.display='none';updatePreview();toast('Staff badge removed','ok');
+function setTrim(k,v){
+  draft[k]=Math.max(0,Math.round(v*10)/10||0);
+  if(draft.audio_end&&draft.audio_end<=draft.audio_start){draft.audio_end=0;toast('End must be after start','err');}
+  syncSong();doSave();
 }
+function removeSong(){
+  if(!confirm('Remove this song?'))return;
+  Object.assign(draft,{audio_url:'',audio_name:'',audio_artist:'',audio_start:0,audio_end:0});
+  document.getElementById('m-url-file').value='';populateFields();syncSong();updatePreview();doSave();
+}
+document.addEventListener('change',e=>{if(e.target.dataset.bind==='d.audio_url')syncSong();});
 
 function initOverview(){
   populateFields();
 }
 
-/* ── INIT ─────────────────────────────── */
+/* ── INIT ── */
 (async function init(){
-  const saved=localStorage.getItem('cxt_session');
-  const p=new URLSearchParams(location.search);
-  if(saved&&saved!=='undefined'&&saved!=='null'&&saved.length>10){
-    USER={id:saved};
-    const r=await supaFetch(`/rest/v1/profiles?id=eq.${saved}&select=*`);
-    if(Array.isArray(r.data)&&r.data.length){startSession(r.data[0]);return;}
-    localStorage.removeItem('cxt_session');USER=null;
-    document.getElementById('auth-screen').style.display='none';
-    document.getElementById('claim-modal').classList.add('open');
-    if(p.get('claim'))document.getElementById('modal-username').value=p.get('claim');
-    return;
-  }
-  if(p.get('claim')){document.getElementById('auth-username').value=p.get('claim');document.getElementById('modal-username').value=p.get('claim');}
+  localStorage.removeItem('cxt_session');
+  if(tok()&&await openSession())return;
+  const c=new URLSearchParams(location.search).get('claim');
+  if(c){switchTab('signup');document.getElementById('auth-username').value=c;}
 })();
 </script>
 </body>
