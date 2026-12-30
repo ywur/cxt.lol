@@ -146,9 +146,11 @@
 
     .badge{display:inline-block;padding:.2rem .6rem;border-radius:99px;font-size:.65rem;font-weight:600;background:rgba(255,255,255,.06);border:1px solid var(--border);}
 
-    .deco-grid{display:flex;flex-wrap:wrap;gap:6px;max-height:200px;overflow-y:auto;padding:4px 0;}
+    .deco-grid{display:flex;flex-wrap:wrap;gap:6px;max-height:218px;overflow-y:auto;padding:4px 8px 4px 0;scroll-snap-type:y proximity;}
     .deco-grid::-webkit-scrollbar{width:4px;}
     .deco-grid::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:99px;}
+    .deco-opt,.deco-none{scroll-snap-align:start;}
+    :focus-visible{outline:2px solid #fff;outline-offset:2px;}
     .deco-opt{width:48px;height:48px;border-radius:10px;border:2px solid transparent;overflow:hidden;cursor:pointer;position:relative;background:var(--panel);flex-shrink:0;transition:border-color .15s,transform .15s;}
     .deco-opt:hover{border-color:rgba(255,255,255,.25);transform:translateY(-1px);}
     .deco-opt.active{border-color:var(--fg);}
@@ -405,7 +407,6 @@
             <div class="field-label">Avatar decoration</div>
             <div>
               <div class="deco-grid" id="deco-grid"></div>
-              <div style="margin-top:.5rem;"><span class="remove-link" onclick="document.getElementById('p-decoration').value='';renderDecoGrid();fieldChange()">none</span></div>
             </div>
           </div>
         </div>
@@ -908,7 +909,7 @@ function scheduleSave(){
   setSaveStatus('saving','saving…');
   saveTimer=setTimeout(doSave,700);
 }
-async function doSave(){
+async function runSave(){
   const id=uid();if(!id)return;
   setSaveStatus('saving','saving…');
   const body={
@@ -921,9 +922,22 @@ async function doSave(){
     accent:accentColor,widget_order:cfgToDB({...cfg,badges:[]}),
     audio_start:draft.audio_start||0,audio_end:draft.audio_end||0
   };
-  const r=await rpc('save_profile',{p_token:tok(),p_id:id,p_data:body});
-  if(r.ok){setSaveStatus('saved','saved');PROFILE={...PROFILE,...body};}
-  else{setSaveStatus('err','save failed');toast('Save failed — check connection','err');}
+  try{
+    const r=await rpc('save_profile',{p_token:tok(),p_id:id,p_data:body});
+    if(!r.ok)return saveFailed('save_profile',r.data?.message||('HTTP '+r.status));
+    setSaveStatus('saved','saved');PROFILE={...PROFILE,...body};
+  }catch(e){saveFailed('save_profile',e.message);}
+}
+function saveFailed(step,msg){
+  console.error(step+' failed:',msg);
+  setSaveStatus('err','save failed');
+  toast('Save failed: '+String(msg).slice(0,90),'err');
+}
+// one save at a time, so an older request can't land after a newer one
+let saveChain=Promise.resolve();
+function doSave(){
+  clearTimeout(saveTimer);
+  return saveChain=saveChain.then(runSave).catch(e=>saveFailed('save',e.message));
 }
 
 /* ── UPLOADS ──────────────────────────── */
@@ -1165,7 +1179,7 @@ async function logout(){await rpc('cxt_logout',{p_token:tok()});localStorage.rem
 async function deleteAccount(){const r=await rpc('delete_profile',{p_token:tok(),p_id:uid()});if(r.ok)logout();else toast('Delete failed','err');}
 async function setRank(rank){
   const r=await rpc('save_profile',{p_token:tok(),p_id:uid(),p_data:{rank}});
-  if(!r.ok)return toast('Not allowed','err');
+  if(!r.ok){console.error('save_profile failed:',r.data);return toast('Could not change rank','err');}
   draft.rank=rank;document.getElementById('staff-claim-btn').style.display=rank?'none':'';document.getElementById('staff-remove-btn').style.display=rank?'':'none';updatePreview();
 }
 const claimStaff=()=>setRank('staff'),removeStaff=()=>setRank('');
