@@ -22,14 +22,14 @@ const TOKEN=localStorage.getItem('cxt_token')||null,$=id=>document.getElementByI
 let users=[],cur=null,badges=[],has=null;
 const H={apikey:KEY,Authorization:'Bearer '+KEY};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
-const icon=b=>'<img class="b" alt="" src="'+esc(b.image_url)+'">'+esc(b.name);
+const icon=b=>'<img class="b" alt="" src="'+esc(b.image_url)+'">';
 async function get(q){const r=await fetch(URL_+'/rest/v1/'+q,{headers:H,cache:'no-store'});if(!r.ok)throw new Error('Could not load badges: '+(await r.text()).slice(0,200));return r.json();}
 async function loadBadges(){
   badges=await get('cxt_badges?select=*&order=sort');
   $('blist').replaceChildren(...badges.map(b=>{
     const row=document.createElement('div');row.innerHTML='<span>'+icon(b)+'</span><button type="button">Delete</button>';
     row.lastChild.onclick=async()=>{
-      if(!confirm('Delete badge '+b.name+'? It will be removed from everyone.'))return;
+      if(!confirm('Delete this badge? It will be removed from everyone.'))return;
       try{await rpc('cxt_delete_badge',{p_id:b.id});await loadBadges();if(cur)showBadges(cur);}catch(e){$('msg').textContent=e.message;}
     };
     return row;}));
@@ -67,7 +67,7 @@ $('badd').onclick=async()=>{
       if(body.size>200000)throw new Error('File is over 200 KB');
       // stored inside the database, so the storage bucket is not involved
       const url=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=()=>no(new Error('Could not read the file'));fr.readAsDataURL(new Blob([body],{type}));});
-      await rpc('cxt_add_badge',{p_id:id,p_name:name,p_url:url});
+      await rpc('cxt_add_badge',{p_id:id,p_name:'',p_url:url});
       taken.add(id);
     }catch(e){failed.push(file.name+': '+e.message);}
   }
